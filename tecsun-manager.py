@@ -345,8 +345,9 @@ def boxed(lines: list[Text], title: str = "") -> None:
     limit = max(20, console.width - 10)
     for line in lines:
         line.truncate(limit, overflow="ellipsis")
-    width = max(max(line.cell_len for line in lines) + 2, len(title) + 4)
-    top = f" {title} " + "─" * (width - len(title) - 2) if title else "─" * width
+    title_width = Text(title).cell_len
+    width = max(max(line.cell_len for line in lines) + 2, title_width + 4)
+    top = f" {title} " + "─" * (width - title_width - 2) if title else "─" * width
     say(Text("┌" + top + "┐", style="hint"))
     for line in lines:
         say(Text.assemble(("│ ", "hint"), line, " " * (width - 1 - line.cell_len), ("│", "hint")))
@@ -1273,7 +1274,7 @@ def show_card(card: Card, contents: CardContents, state: dict) -> None:
                           style="hint"))
     if updated := local_date(state.get("cards", {}).get(card.uuid, {}).get("changed")):
         lines.append(Text(f"Last changed from this computer: {updated}", style="hint"))
-    boxed(lines)
+    boxed(lines, title=card.name)
 
     if any(name.upper() == "DCIM" for name in contents.albums):
         warn("Has a DCIM folder. This may be a camera card.")
@@ -1325,21 +1326,30 @@ def choose_card(state: dict, *, changes: bool = True) -> tuple[Card, CardContent
             if picked == "rescan":
                 continue
 
-        contents = scan_card(picked.mount)
-        show_card(picked, contents, state)
-        right = ask_confirm("Is this the right card?", True, on_escape=BACK)
-        if right is BACK:
+        contents = confirm_card(picked, cards, state)
+        if contents is BACK:
             return None
-        if right:
-            RUN.confirmed = (picked.uuid, frozenset(c.uuid for c in cards)) if picked.uuid else None
-            RUN.active = (picked, len(contents.albums))
-            RUN.used[card_key(picked)] = picked
+        if contents is not None:
             return picked, contents
         if len(cards) == 1:
             warn("No other card found. Insert the right card, then pick Rescan.")
             if ask_select("No card", [action_choice("Rescan", "rescan", "↻"), back()]) is BACK:
                 return None
         say()
+
+
+def confirm_card(card: Card, cards: list[Card], state: dict):
+    """Show what's on `card`, in a box named after it, and ask "Is this the right card?". Yes makes it the run's
+    confirmed card until it's ejected or the drives plugged in change: its contents. No: None. Esc: BACK."""
+    contents = scan_card(card.mount)
+    show_card(card, contents, state)
+    right = ask_confirm("Is this the right card?", True, on_escape=BACK)
+    if right is BACK or not right:
+        return BACK if right is BACK else None
+    RUN.confirmed = (card.uuid, frozenset(c.uuid for c in cards)) if card.uuid else None
+    RUN.active = (card, len(contents.albums))
+    RUN.used[card_key(card)] = card
+    return contents
 
 
 def still_confirmed(cards: list[Card], *, changes: bool = True) -> Card | None:
@@ -3800,10 +3810,13 @@ def show_audio_report(report: AudioReport, root: Path, tools: Tools) -> None:
 
 def pick_card_or_folder(state: dict, question: str, folder_hint: str):
     """For a task that only reads a card: a usable card, "folder", or BACK. When there's no card to pick it says
-    so, with the folder and Rescan to choose from, rather than going straight to a folder."""
+    so, with the folder and Rescan to choose from, rather than going straight to a folder. The card confirmed
+    earlier this run is preselected and needs no confirming; any other card is shown and confirmed like a card a
+    task changes, since the task may end by offering to clean it."""
     while True:
         cards = rank_cards(list_cards(), state.get("card_uuid"))
         usable = [c for c in cards if c.problem(changes=False) is None]
+        earlier = still_confirmed(cards, changes=False)
         if not cards:
             warn("No SD card found. Insert the card, then pick Rescan, or pick a folder.")
         elif not usable:
@@ -3816,17 +3829,27 @@ def pick_card_or_folder(state: dict, question: str, folder_hint: str):
             action_choice("A folder", "folder", "→", hint=folder_hint),
             action_choice("Rescan", "rescan", "↻"),
             back(),
-        ], default=usable[0] if usable else "folder")
-        if picked != "rescan":
-            if isinstance(picked, Card):
-                RUN.used[card_key(picked)] = picked
+        ], default=earlier or (usable[0] if usable else "folder"))
+        if picked == "rescan":
+            continue
+        if not isinstance(picked, Card):
             return picked
+        if picked is earlier:
+            say(f"[hint]Using {esc(picked.name)}, confirmed earlier.[/]")
+            RUN.used[card_key(picked)] = picked
+            return picked
+        contents = confirm_card(picked, cards, state)
+        if contents is BACK:
+            return BACK
+        if contents is not None:
+            return picked
+        say()  # No: the list again
 
 
 def offer_finish(card: Card, tools: Tools, state: dict) -> None:
     """After a task read a card in place (macOS leaves hidden files on it): clean, re-sort and eject it now,
-    or end by saying it still needs that. Yes is the default only for the card used last. A card that can't be
-    changed (locked, or with no volume ID) is never offered it."""
+    or end by saying it still needs that. Yes is the default only for the card used last or confirmed this run. A
+    card that can't be changed (locked, or with no volume ID) is never offered it."""
     say()
     if not card.writable:  # macOS couldn't add anything to it
         outro("Done. The card is locked, so nothing was added to it. Eject it before you pull it out.")
@@ -3834,7 +3857,8 @@ def offer_finish(card: Card, tools: Tools, state: dict) -> None:
     if reason := card.problem():
         outro(f"Done. It can't be cleaned here: {esc(reason)}. Eject it before you pull it out.", good=False)
         return
-    if ask_confirm(f"Clean, re-sort and eject {card.name} now?", card.uuid == state.get("card_uuid")):
+    known = bool(card.uuid) and card.uuid in (state.get("card_uuid"), RUN.confirmed and RUN.confirmed[0])
+    if ask_confirm(f"Clean, re-sort and eject {card.name} now?", known):
         finish_card(card, tools, state, offer_backup=False)
     else:
         RUN.declined.add(card_key(card))

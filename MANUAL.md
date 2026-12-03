@@ -85,9 +85,11 @@ Below those are Help, with a page for each task, then Settings and Quit. If the 
 
 ### Picking the card
 
-You pick the card from a list of removable and external drives. The computer's own drives never show up. With one card plugged in, the script goes straight to "Is this the right card?" and shows what's on it. If no card is found, it offers to rescan.
+You pick the card from a list of removable and external drives. The computer's own drives never show up. With one card plugged in, the script goes straight to "Is this the right card?" and shows what's on it in a box, with the card's name in the box's top edge. If no card is found, it offers to rescan.
 
-Two tasks can use a folder instead of a card: Back up, and **Find damaged tracks** under Check. They're read-only, so they skip "Is this the right card?". Instead they ask what to back up or scan, and list the cards and **A folder** together. When one of them finishes with a card, it offers to clean it, since macOS leaves hidden files on any card that's plugged in. The question names the card, like "Clean, re-sort and eject RADIO now?" A locked card, or one with no volume ID, isn't offered this, since the script can't change it.
+Two tasks can use a folder instead of a card: Back up, and **Find damaged tracks** under Check. They ask what to back up or scan, and list the cards and **A folder** together. When you pick a card there, the script shows the same box and asks "Is this the right card?", since the task can end by offering to clean the card. macOS leaves hidden files on any card that's plugged in, so when one of these tasks finishes with a card, it offers to clean it, with a question like "Clean, re-sort and eject RADIO now?" A locked card, or one with no volume ID, isn't offered this, since the script can't change it.
+
+Once you confirm a card, the script treats it as the card for the rest of the run. Tasks that change the card use it without asking, and Back up and **Find damaged tracks** preselect it in their list. That lasts until the card is ejected, a drive is plugged in or removed, or you quit.
 
 Some cards are greyed out and can't be picked: a locked card, a card that isn't FAT or exFAT, a card with no volume ID (the script checks that ID before every write), an XTEINK e-reader's card (it has a `.crosspoint` folder, which cleaning would delete), and a card mounted on a system folder instead of its own. Tasks that only read, like Stats and Back up, can still use a locked card or one with no volume ID.
 
@@ -258,7 +260,7 @@ A few rarely changed settings sit at the top of `tecsun-manager.py`: the audio f
 
 ## Safety
 
-- Before a task changes the card, the script shows what's on it and asks if it's the right one. It skips that question only when it already knows which card you mean, and names the card instead. That happens when you confirmed the card earlier in the run, when you pick the yellow **Clean and eject** item, and when it offers to clean the card after Back up, after **Find damaged tracks**, or at Quit.
+- Before a task changes the card, the script shows what's on it and asks if it's the right one. It skips that question only when it already knows which card you mean, and names the card instead. That happens when you confirmed the card earlier in the run, when you pick the yellow **Clean and eject** item, and when it offers to clean the card after Back up, after **Find damaged tracks**, or at Quit. Each of those cards was confirmed when it was first picked.
 - Before every write, the script checks the card's ID to make sure the same card is still there. A swapped card stops the run.
 - In a filtered list, Enter does nothing until the filter matches, so a typo can't pick the first album.
 - Tracks copy under a temporary name and are flushed to the card before they get their real name, so a cut-short copy never leaves half a track.
