@@ -3,10 +3,10 @@
 # requires-python = ">=3.14"
 # dependencies = [
 #     "mutagen==1.48.1",         # the web playlist's play times; imported when it's made
-#     "pillow==12.3.0",          # the playlist EPUB's cover (reportlab needs it too); imported when it's made
+#     "pillow==13.0.0",          # the playlist EPUB's cover (reportlab needs it too); imported when it's made
 #     "prompt-toolkit==3.0.53",  # imported directly, and its internals are relied on: see setup_question
 #     "questionary==2.1.1",
-#     "reportlab==5.0.1",        # the printed playlist; imported when it's made
+#     "reportlab==5.1.3",        # the printed playlist; imported when it's made
 #     "rich==15.0.0",
 # ]
 # ///
